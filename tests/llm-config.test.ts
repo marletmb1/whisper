@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLLMConfig, readLLMSetup, readProviderConfig } from "@/lib/server/llm/config";
+import { readLLMConfig, readLLMSetup, readProviderConfig, viaNetlifyGateway } from "@/lib/server/llm/config";
 
 const ok = (env: Record<string, string>) => {
   const r = readLLMConfig(env);
@@ -107,3 +107,14 @@ describe("varios proveedores a la vez", () => {
   });
 });
 
+
+describe("AI Gateway de Netlify", () => {
+  it("detecta la URL que inyecta Netlify", () => {
+    expect(viaNetlifyGateway({ ANTHROPIC_BASE_URL: "https://mi-sitio.netlify.app/.netlify/ai" }, "anthropic")).toBe(true);
+    expect(viaNetlifyGateway({ ANTHROPIC_BASE_URL: "https://x.example", NETLIFY_AI_GATEWAY_BASE_URL: "https://x.example" }, "anthropic")).toBe(true);
+  });
+  it("con clave propia (sin BASE_URL) o con otro gateway, no", () => {
+    expect(viaNetlifyGateway({ ANTHROPIC_API_KEY: "sk-ant" }, "anthropic")).toBe(false);
+    expect(viaNetlifyGateway({ DEEPSEEK_BASE_URL: "https://api.deepseek.com" }, "deepseek")).toBe(false);
+  });
+});

@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { anthropicAdapter } from "./anthropic";
 import { currentUser } from "@/lib/server/auth";
-import { readLLMConfig, readLLMSetup, type LLMConfig } from "./config";
+import { readLLMConfig, readLLMSetup, viaNetlifyGateway, type LLMConfig } from "./config";
 import { openaiAdapter } from "./openai";
 import { LLMConfigError, RefusalError, type LLMAdapter, type Tier } from "./types";
 
@@ -66,6 +66,7 @@ export function aiStatus() {
     model,
     fastModel,
     gateway: baseURL ? new URL(baseURL).host : null,
+    netlify: viaNetlifyGateway(process.env, provider),
   }));
   const current = available.find((a) => a.provider === setup.defaultProvider);
   if (!current) return { configured: false as const, error: setup.error ?? "IA sin configurar.", available };

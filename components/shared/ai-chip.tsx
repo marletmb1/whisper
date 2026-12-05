@@ -10,7 +10,7 @@ import { usePrefs } from "@/lib/store/prefs";
 import { useAuth } from "@/components/providers";
 import type { AiModel } from "@/lib/types";
 
-export type AiOption = { provider: string; model: string; fastModel: string; gateway: string | null };
+export type AiOption = { provider: string; model: string; fastModel: string; gateway: string | null; netlify?: boolean };
 
 export type Health = {
   ai: ({ configured: true } & AiOption & { available: AiOption[] }) | { configured: false; error: string; available: AiOption[] };
@@ -36,6 +36,19 @@ const PROVIDER_NAME: Record<string, string> = {
 
 export const providerName = (provider: string) => PROVIDER_NAME[provider] ?? provider;
 const optionName = (o: AiOption) => (o.provider === "openai-compatible" && o.gateway ? o.gateway : providerName(o.provider));
+
+/** Marca "Netlify" cuando las llamadas pasan por el AI Gateway de Netlify. */
+function NetlifyBadge({ className }: { className?: string }) {
+  const t = useT();
+  return (
+    <span
+      title={t.ai.viaNetlify}
+      className={cn("inline-flex shrink-0 items-center rounded-full bg-[#32e6e2]/15 px-1.5 py-px font-mono text-[9px] tracking-wide text-[#32e6e2] uppercase", className)}
+    >
+      Netlify
+    </span>
+  );
+}
 
 /**
  * Proveedor que se usará de verdad: el elegido si hay sesión y está disponible;
@@ -93,6 +106,7 @@ function ProviderList({ onPick }: { onPick?: () => void }) {
                 <span className="flex items-center gap-1.5 text-sm text-foreground">
                   {optionName(o)}
                   {isDefault && <span className="text-[10px] text-muted-foreground">· {t.ai.default}</span>}
+                  {o.netlify && <NetlifyBadge className="ml-auto" />}
                 </span>
                 <span className="block truncate font-mono text-[11px] text-muted-foreground">
                   {o.model}
@@ -139,7 +153,7 @@ export function AiChip({ className, side = "top" }: { className?: string; side?:
   }
 
   const name = optionName(active);
-  const title = `${name}\n${t.ai.main}: ${active.model}\n${t.ai.fast}: ${active.fastModel}`;
+  const title = `${name} · ${active.netlify ? t.ai.viaNetlify : t.ai.direct}\n${t.ai.main}: ${active.model}\n${t.ai.fast}: ${active.fastModel}`;
   const content = (
     <>
       <span className="size-1.5 shrink-0 rounded-full bg-success shadow-[0_0_6px] shadow-success/70" />
@@ -149,16 +163,27 @@ export function AiChip({ className, side = "top" }: { className?: string; side?:
     </>
   );
 
+  // Debajo del chip, para que el nombre del modelo no se corte.
+  const netlifyNote = active.netlify && (
+    <span title={t.ai.viaNetlify} className="mt-1 flex items-center gap-1 px-1 font-mono text-[10px] text-[#32e6e2]">
+      <span aria-hidden>↳</span>
+      {t.ai.viaNetlifyShort}
+    </span>
+  );
+
   if (!canChoose) {
     return (
-      <span title={title} aria-label={title.replaceAll("\n", " · ")} className={cn(chip, "border-border text-muted-foreground", className)}>
-        {content}
-      </span>
+      <div className={cn("flex max-w-full flex-col items-start", className)}>
+        <span title={title} aria-label={title.replaceAll("\n", " · ")} className={cn(chip, "border-border text-muted-foreground")}>
+          {content}
+        </span>
+        {netlifyNote}
+      </div>
     );
   }
 
   return (
-    <div ref={ref} className={cn("relative max-w-full", className)}>
+    <div ref={ref} className={cn("relative flex max-w-full flex-col items-start", className)}>
       <button
         type="button"
         title={title}
@@ -170,6 +195,7 @@ export function AiChip({ className, side = "top" }: { className?: string; side?:
         {content}
         <ChevronDown className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
+      {netlifyNote}
       {open && (
         <div
           className={cn(

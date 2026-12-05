@@ -116,6 +116,22 @@ export function readLLMSetup(env: Env): LLMSetup {
   return { defaultProvider: null, error: readProviderConfig(env, "anthropic").ok ? undefined : "No hay ningún proveedor de IA configurado: define AI_API_KEY (o ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY).", available };
 }
 
+/**
+ * ¿Las llamadas a este proveedor pasan por el AI Gateway de Netlify? Netlify
+ * inyecta <PREFIJO>_API_KEY y <PREFIJO>_BASE_URL (apuntando a su gateway) solo
+ * si no definiste tu propia clave; el SDK las toma del entorno.
+ */
+export function viaNetlifyGateway(env: Env, provider: Provider): boolean {
+  const base = clean(env[`${ENV_PREFIX[provider]}_BASE_URL`]);
+  if (!base) return false;
+  if (base === clean(env.NETLIFY_AI_GATEWAY_BASE_URL) || base === clean(env.NETLIFY_AI_GATEWAY_URL)) return true;
+  try {
+    return new URL(base).hostname.toLowerCase().includes("netlify");
+  } catch {
+    return false;
+  }
+}
+
 /** Configuración del proveedor por defecto. */
 export function readLLMConfig(env: Env): ConfigResult {
   const setup = readLLMSetup(env);
