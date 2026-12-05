@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiErrorResponse, aiModelHeaders, llm, RefusalError } from "@/lib/server/llm";
+import { aiErrorResponse, llmFor, RefusalError } from "@/lib/server/llm";
 import { badRequest, formatTranscript, parseBody, recentTranscript, SetupSchema } from "@/lib/server/body";
 import { COACH_BASE, contextBlock, SUGGEST_FORMAT } from "@/lib/prompts";
 
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const { setup, question, transcript } = parsed.data;
 
   try {
-    const ai = llm(); // falla aquí (503) si la configuración AI_* es inválida
+    const ai = await llmFor(req); // falla aquí (503) si la configuración de IA es inválida
     const abort = new AbortController();
     const pieces = ai.streamText({
       tier: "smart",
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     });
 
     return new Response(body, {
-      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...aiModelHeaders("smart") },
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...ai.headers("smart") },
     });
   } catch (error) {
     return aiErrorResponse(error);

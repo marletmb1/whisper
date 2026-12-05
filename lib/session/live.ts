@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { DeepgramStream, type SttSegment } from "@/lib/audio/deepgram";
 import { repo } from "@/lib/store/repo";
 import { usePrefs } from "@/lib/store/prefs";
+import { aiHeaders } from "@/lib/ai-client";
 import type { AiModel, QuestionRecord, ScoreResult, SessionRecord, Speaker, Turn } from "@/lib/types";
 import {
   assignSpeaker,
@@ -276,7 +277,7 @@ async function handleUtteranceEnd() {
   try {
     const res = await fetch("/api/classify", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: aiHeaders(),
       body: JSON.stringify({ text: p.text }),
     });
     if (res.ok) ({ kind, complete } = (await res.json()) as { kind: Kind; complete: boolean });
@@ -355,7 +356,7 @@ export async function requestSuggestion() {
   try {
     const res = await fetch("/api/suggest", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: aiHeaders(),
       body: JSON.stringify({ setup: usePrefs.getState().setup, question: cur.text, transcript: recentTranscript() }),
       signal: abort.signal,
     });
@@ -426,7 +427,7 @@ export async function panic() {
   try {
     const res = await fetch("/api/panic", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: aiHeaders(),
       body: JSON.stringify({
         setup: usePrefs.getState().setup,
         question: cur.text,
@@ -454,7 +455,7 @@ function scheduleProgress() {
     try {
       const res = await fetch("/api/panic-progress", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: aiHeaders(),
         body: JSON.stringify({ steps: cur.panic.steps.map((s) => s.say), spoken: cur.answerText }),
       });
       if (!res.ok) return;
@@ -509,7 +510,7 @@ export async function finalizeAnswer() {
     try {
       const res = await fetch("/api/score", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: aiHeaders(),
         body: JSON.stringify({
           setup,
           question: cur.text,
@@ -567,12 +568,13 @@ export async function finalizeAnswer() {
     aiModel: scoreModel ?? (get().current?.id === cur.id ? get().current?.aiModel : null) ?? cur.aiModel,
   };
   set({ history: [...get().history.filter((h) => h.id !== record.id), record] });
+  // Primero la sesión: en la nube una pregunta solo se acepta si su sesión ya existe.
+  await persistSession();
   try {
     await repo().saveQuestion(record);
   } catch (e) {
     console.error("saveQuestion failed", e);
   }
-  await persistSession();
 }
 
 export function dismissAlert() {

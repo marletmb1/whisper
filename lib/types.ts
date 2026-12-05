@@ -16,6 +16,8 @@ export const SetupSchema = z.object({
   answerLang: z.enum(LANGS),
   autoSuggest: z.boolean(),
   scoreAnswers: z.boolean(),
+  /** Proveedor de IA elegido (solo con sesión iniciada; vacío = el de por defecto). */
+  aiProvider: z.string().max(40).optional(),
 });
 export type Setup = z.infer<typeof SetupSchema>;
 

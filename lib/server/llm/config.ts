@@ -1,15 +1,20 @@
 /**
- * Configuración del proveedor de IA desde variables de entorno.
+ * Configuración de los proveedores de IA desde variables de entorno.
  *
- *   AI_PROVIDER    anthropic | openai | deepseek | openai-compatible   (por defecto: anthropic)
- *   AI_MODEL       modelo principal: sugerir, Pánico, evaluar, debrief
- *   AI_MODEL_FAST  modelo rápido: clasificar turnos y seguir Pánico (por defecto: AI_MODEL)
- *   AI_API_KEY     clave del proveedor
- *   AI_BASE_URL    opcional: gateway o endpoint propio
+ * Varios proveedores a la vez, cada uno con su clave (el usuario elige en la
+ * interfaz cuál usar):
+ *   ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY, OPENAI_COMPATIBLE_API_KEY
+ *   <PREFIJO>_MODEL / <PREFIJO>_MODEL_FAST / <PREFIJO>_BASE_URL   (opcionales)
  *
- * Sin variables AI_*, se usa Claude con las credenciales que el SDK de Anthropic
- * encuentre (ANTHROPIC_API_KEY, o las que inyecta el AI Gateway de Netlify).
- * Función pura (recibe el entorno) para poder testearla.
+ * Proveedor por defecto:
+ *   AI_PROVIDER    anthropic | openai | deepseek | openai-compatible
+ *                  (sin él: el primero con clave, en ese orden)
+ *   AI_MODEL, AI_MODEL_FAST, AI_API_KEY, AI_BASE_URL
+ *                  valen para el proveedor de AI_PROVIDER (forma corta, un solo proveedor)
+ *
+ * Claude también funciona con las credenciales que inyecta el AI Gateway de
+ * Netlify (ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN). Funciones puras (reciben el
+ * entorno) para poder testearlas.
  */
 
 export const PROVIDERS = ["anthropic", "openai", "deepseek", "openai-compatible"] as const;
@@ -34,35 +39,86 @@ const DEFAULT_BASE_URL: Partial<Record<Provider, string>> = {
   deepseek: "https://api.deepseek.com",
 };
 
+/** Prefijo de las variables propias de cada proveedor. */
+export const ENV_PREFIX: Record<Provider, string> = {
+  anthropic: "ANTHROPIC",
+  openai: "OPENAI",
+  deepseek: "DEEPSEEK",
+  "openai-compatible": "OPENAI_COMPATIBLE",
+};
+
 type Env = Record<string, string | undefined>;
 const clean = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
 
-export function readLLMConfig(env: Env): ConfigResult {
-  const rawProvider = clean(env.AI_PROVIDER)?.toLowerCase() ?? "anthropic";
-  if (!PROVIDERS.includes(rawProvider as Provider)) {
-    return { ok: false, error: `AI_PROVIDER="${rawProvider}" no es válido. Usa: ${PROVIDERS.join(", ")}.` };
-  }
-  const provider = rawProvider as Provider;
+const isProvider = (v: string): v is Provider => (PROVIDERS as readonly string[]).includes(v);
+
+/** AI_PROVIDER tal cual (null si no está) o un error si no es válido. */
+function declaredDefault(env: Env): { ok: true; provider: Provider | null } | { ok: false; error: string } {
+  const raw = clean(env.AI_PROVIDER)?.toLowerCase();
+  if (!raw) return { ok: true, provider: null };
+  if (!isProvider(raw)) return { ok: false, error: `AI_PROVIDER="${raw}" no es válido. Usa: ${PROVIDERS.join(", ")}.` };
+  return { ok: true, provider: raw };
+}
+
+/**
+ * Configuración de un proveedor concreto. Las variables con su prefijo mandan;
+ * las AI_* solo se aplican si es el proveedor de AI_PROVIDER (o, sin AI_PROVIDER,
+ * si es Claude, para mantener la configuración original).
+ */
+export function readProviderConfig(env: Env, provider: Provider): ConfigResult {
+  const decl = declaredDefault(env);
+  const shortForm = decl.ok && (decl.provider ?? "anthropic") === provider;
+  const pre = ENV_PREFIX[provider];
+  const pick = (name: string) => clean(env[`${pre}_${name}`]) ?? (shortForm ? clean(env[`AI_${name}`]) : undefined);
+
   const defaults = DEFAULT_MODELS[provider];
-  const model = clean(env.AI_MODEL) ?? defaults?.model;
-  if (!model) return { ok: false, error: `Falta AI_MODEL para el proveedor "${provider}".` };
+  const explicitModel = pick("MODEL");
+  const model = explicitModel ?? defaults?.model;
+  const apiKey = pick("API_KEY");
+  // ANTHROPIC_BASE_URL no se lee aquí: el SDK lo toma solo (gateway de Netlify).
+  const baseURL = (provider === "anthropic" ? (shortForm ? clean(env.AI_BASE_URL) : undefined) : pick("BASE_URL")) ?? DEFAULT_BASE_URL[provider];
+  const keyVar = shortForm ? `AI_API_KEY (o ${pre}_API_KEY)` : `${pre}_API_KEY`;
 
-  // Si se define AI_MODEL sin AI_MODEL_FAST, el rápido es el mismo modelo (no se mezcla con el default).
-  const fastModel = clean(env.AI_MODEL_FAST) ?? (clean(env.AI_MODEL) ? model : (defaults?.fast ?? model));
-  const baseURL = clean(env.AI_BASE_URL) ?? DEFAULT_BASE_URL[provider];
-  const apiKey = clean(env.AI_API_KEY);
-
-  if (provider === "openai-compatible" && !baseURL) {
-    return { ok: false, error: 'Falta AI_BASE_URL para "openai-compatible".' };
-  }
   if (provider === "anthropic") {
-    // El SDK de Anthropic también acepta ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN (Netlify AI Gateway).
-    if (!apiKey && !clean(env.ANTHROPIC_API_KEY) && !clean(env.ANTHROPIC_AUTH_TOKEN)) {
-      return { ok: false, error: "Falta AI_API_KEY (o ANTHROPIC_API_KEY) para anthropic." };
-    }
-  } else if (!apiKey && !(provider === "openai" && clean(env.OPENAI_API_KEY))) {
-    return { ok: false, error: `Falta AI_API_KEY para el proveedor "${provider}".` };
+    if (!apiKey && !clean(env.ANTHROPIC_AUTH_TOKEN)) return { ok: false, error: `Falta ${keyVar} para anthropic.` };
+  } else if (!apiKey) {
+    return { ok: false, error: `Falta ${keyVar} para el proveedor "${provider}".` };
   }
+  if (!model) return { ok: false, error: `Falta ${shortForm ? "AI_MODEL" : `${pre}_MODEL`} para el proveedor "${provider}".` };
+  if (provider === "openai-compatible" && !baseURL) {
+    return { ok: false, error: `Falta ${shortForm ? "AI_BASE_URL" : `${pre}_BASE_URL`} para "openai-compatible".` };
+  }
+  // Si se define el modelo sin el rápido, el rápido es el mismo (no se mezcla con el default).
+  const fastModel = pick("MODEL_FAST") ?? (explicitModel ? model : (defaults?.fast ?? model));
+  // Para Claude solo se pasa la clave si vino por AI_API_KEY; ANTHROPIC_API_KEY la lee el SDK.
+  const key = provider === "anthropic" ? (shortForm ? clean(env.AI_API_KEY) : undefined) : apiKey;
+  return { ok: true, config: { provider, model, fastModel, apiKey: key, baseURL } };
+}
 
-  return { ok: true, config: { provider, model, fastModel, apiKey, baseURL } };
+export interface LLMSetup {
+  /** Proveedor por defecto (null si no hay ninguno utilizable). */
+  defaultProvider: Provider | null;
+  /** Error del proveedor por defecto, si lo hay. */
+  error?: string;
+  /** Proveedores con credenciales completas, en orden de PROVIDERS. */
+  available: LLMConfig[];
+}
+
+export function readLLMSetup(env: Env): LLMSetup {
+  const available = PROVIDERS.map((p) => readProviderConfig(env, p)).flatMap((r) => (r.ok ? [r.config] : []));
+  const decl = declaredDefault(env);
+  if (!decl.ok) return { defaultProvider: null, error: decl.error, available };
+  if (decl.provider) {
+    const r = readProviderConfig(env, decl.provider);
+    return r.ok ? { defaultProvider: decl.provider, available } : { defaultProvider: null, error: r.error, available };
+  }
+  if (available[0]) return { defaultProvider: available[0].provider, available };
+  return { defaultProvider: null, error: readProviderConfig(env, "anthropic").ok ? undefined : "No hay ningún proveedor de IA configurado: define AI_API_KEY (o ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY).", available };
+}
+
+/** Configuración del proveedor por defecto. */
+export function readLLMConfig(env: Env): ConfigResult {
+  const setup = readLLMSetup(env);
+  if (!setup.defaultProvider) return { ok: false, error: setup.error ?? "IA sin configurar." };
+  return readProviderConfig(env, setup.defaultProvider);
 }

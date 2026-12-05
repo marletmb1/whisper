@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiErrorResponse, aiModelHeaders, llm } from "@/lib/server/llm";
+import { aiErrorResponse, llmFor } from "@/lib/server/llm";
 import { badRequest, parseBody, SetupSchema } from "@/lib/server/body";
 import { COACH_BASE, contextBlock, SCORE_INSTRUCTIONS } from "@/lib/prompts";
 import { HELP_LEVELS, ScoreResultSchema } from "@/lib/types";
@@ -25,7 +25,8 @@ export async function POST(req: Request) {
   if (!parsed.success) return badRequest(parsed.error);
   const { setup, question, answer, suggestion, signals } = parsed.data;
   try {
-    const result = await llm().json({
+    const ai = await llmFor(req);
+    const result = await ai.json({
       tier: "smart",
       name: "score",
       system: `${COACH_BASE}\n\n${contextBlock(setup)}`,
@@ -47,7 +48,7 @@ Signals: ${JSON.stringify(signals)}`,
     });
     // Panic siempre implica "guided", sin importar lo que diga el modelo.
     if (signals.panicUsed) result.helpLevel = "guided";
-    return Response.json(result, { headers: aiModelHeaders("smart") });
+    return Response.json(result, { headers: ai.headers("smart") });
   } catch (error) {
     return aiErrorResponse(error);
   }

@@ -79,7 +79,7 @@ export function LiveView() {
 
   return (
     <div className="space-y-4">
-      <AiChip className="md:hidden" />
+      <AiChip className="md:hidden" side="bottom" />
       {health && !health.ai.configured && (
         <Notice tone="error">AI is not configured: {health.ai.error} Suggestions, Panic and scoring are disabled.</Notice>
       )}

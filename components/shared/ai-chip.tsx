@@ -1,15 +1,19 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Cpu } from "lucide-react";
+import { Check, ChevronDown, Cpu } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/useT";
+import { usePrefs } from "@/lib/store/prefs";
+import { useAuth } from "@/components/providers";
 import type { AiModel } from "@/lib/types";
 
+export type AiOption = { provider: string; model: string; fastModel: string; gateway: string | null };
+
 export type Health = {
-  ai:
-    | { configured: true; provider: string; model: string; fastModel: string; gateway: string | null }
-    | { configured: false; error: string };
+  ai: ({ configured: true } & AiOption & { available: AiOption[] }) | { configured: false; error: string; available: AiOption[] };
   stt: boolean;
   database: boolean;
 };
@@ -31,35 +35,175 @@ const PROVIDER_NAME: Record<string, string> = {
 };
 
 export const providerName = (provider: string) => PROVIDER_NAME[provider] ?? provider;
+const optionName = (o: AiOption) => (o.provider === "openai-compatible" && o.gateway ? o.gateway : providerName(o.provider));
+
+/**
+ * Proveedor que se usará de verdad: el elegido si hay sesión y está disponible;
+ * si no, el de por defecto (lo mismo que decide el servidor).
+ */
+export function useAiChoice() {
+  const { data } = useHealth();
+  const signedIn = Boolean(useAuth((s) => s.email));
+  const choice = usePrefs((s) => s.setup.aiProvider);
+  const ai = data?.ai;
+  const available = ai?.available ?? [];
+  const def = ai?.configured ? available.find((a) => a.provider === ai.provider) ?? null : null;
+  const chosen = signedIn && choice ? available.find((a) => a.provider === choice) ?? null : null;
+  return { loaded: Boolean(data), ai, available, def, active: chosen ?? def, signedIn, canChoose: signedIn && available.length > 1 };
+}
+
+/** Guarda el proveedor elegido (vacío = volver al de por defecto). */
+function useChooseProvider() {
+  const t = useT();
+  return (o: AiOption, isDefault: boolean) => {
+    const prefs = usePrefs.getState();
+    prefs.saveSetup({ ...prefs.setup, aiProvider: isDefault ? undefined : o.provider });
+    toast.success(`${t.ai.changed} ${optionName(o)} · ${o.model}`);
+  };
+}
 
 const chip =
   "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] leading-none";
 
-/** Chip con el proveedor y modelo activos. */
-export function AiChip({ className }: { className?: string }) {
+function ProviderList({ onPick }: { onPick?: () => void }) {
   const t = useT();
-  const { data } = useHealth();
-  if (!data) return null;
-  const ai = data.ai;
+  const { available, def, active } = useAiChoice();
+  const choose = useChooseProvider();
+  return (
+    <ul role="listbox" aria-label={t.ai.provider} className="space-y-1">
+      {available.map((o) => {
+        const selected = active?.provider === o.provider;
+        const isDefault = def?.provider === o.provider;
+        return (
+          <li key={o.provider}>
+            <button
+              type="button"
+              role="option"
+              aria-selected={selected}
+              onClick={() => {
+                if (!selected) choose(o, isDefault);
+                onPick?.();
+              }}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
+                selected ? "border-primary/60 bg-primary/10" : "border-border hover:border-foreground/30",
+              )}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-sm text-foreground">
+                  {optionName(o)}
+                  {isDefault && <span className="text-[10px] text-muted-foreground">· {t.ai.default}</span>}
+                </span>
+                <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                  {o.model}
+                  {o.fastModel !== o.model && ` · ${o.fastModel}`}
+                </span>
+              </span>
+              {selected && <Check className="size-4 shrink-0 text-primary" />}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-  if (!ai.configured) {
+/** Chip con el proveedor y modelo activos; con sesión y varios proveedores, abre un selector. */
+export function AiChip({ className, side = "top" }: { className?: string; side?: "top" | "bottom" }) {
+  const t = useT();
+  const { loaded, ai, active, canChoose } = useAiChoice();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (!loaded || !ai) return null;
+
+  if (!active) {
     return (
-      <span title={ai.error} className={cn(chip, "border-destructive/40 text-destructive", className)}>
+      <span title={ai.configured ? undefined : ai.error} className={cn(chip, "border-destructive/40 text-destructive", className)}>
         <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
         {t.ai.off}
       </span>
     );
   }
 
-  const name = ai.provider === "openai-compatible" && ai.gateway ? ai.gateway : providerName(ai.provider);
-  const title = `${name}\n${t.ai.main}: ${ai.model}\n${t.ai.fast}: ${ai.fastModel}`;
-  return (
-    <span title={title} aria-label={title.replaceAll("\n", " · ")} className={cn(chip, "border-border text-muted-foreground", className)}>
+  const name = optionName(active);
+  const title = `${name}\n${t.ai.main}: ${active.model}\n${t.ai.fast}: ${active.fastModel}`;
+  const content = (
+    <>
       <span className="size-1.5 shrink-0 rounded-full bg-success shadow-[0_0_6px] shadow-success/70" />
       {/* "deepseek-v4-pro" ya dice el proveedor; "gpt-5" no: ahí se antepone. */}
-      {!ai.model.toLowerCase().includes(name.toLowerCase()) && <span className="shrink-0 text-foreground/80">{name}</span>}
-      <span className="truncate text-foreground/80">{ai.model}</span>
-    </span>
+      {!active.model.toLowerCase().includes(name.toLowerCase()) && <span className="shrink-0 text-foreground/80">{name}</span>}
+      <span className="truncate text-foreground/80">{active.model}</span>
+    </>
+  );
+
+  if (!canChoose) {
+    return (
+      <span title={title} aria-label={title.replaceAll("\n", " · ")} className={cn(chip, "border-border text-muted-foreground", className)}>
+        {content}
+      </span>
+    );
+  }
+
+  return (
+    <div ref={ref} className={cn("relative max-w-full", className)}>
+      <button
+        type="button"
+        title={title}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(chip, "border-border text-muted-foreground transition-colors hover:border-primary/50 aria-expanded:border-primary/60")}
+      >
+        {content}
+        <ChevronDown className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div
+          className={cn(
+            "absolute left-0 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-popover p-2 shadow-xl shadow-black/40",
+            side === "top" ? "bottom-full mb-2" : "top-full mt-2",
+          )}
+        >
+          <div className="cc-label px-1.5 pt-1 pb-2">{t.ai.provider}</div>
+          <ProviderList onPick={() => setOpen(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Selector para la página Setup. */
+export function AiProviderPicker() {
+  const t = useT();
+  const { loaded, available, signedIn } = useAiChoice();
+  if (!loaded || available.length === 0) return null;
+  return (
+    <section className="cc-card mt-4 p-5">
+      <h2 className="cc-label mb-3 flex items-center gap-2">
+        <Cpu className="size-3.5" />
+        {t.ai.provider}
+      </h2>
+      {!signedIn ? (
+        <p className="text-sm text-muted-foreground">{t.ai.signInToChoose}</p>
+      ) : available.length < 2 ? (
+        <p className="text-sm text-muted-foreground">{t.ai.only}</p>
+      ) : (
+        <ProviderList />
+      )}
+    </section>
   );
 }
 

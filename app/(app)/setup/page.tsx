@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { PageTitle } from "@/components/shared/page-title";
+import { AiProviderPicker } from "@/components/shared/ai-chip";
 import { useT } from "@/lib/i18n/useT";
 import { usePrefs } from "@/lib/store/prefs";
 import { ROUND_TYPES, SENIORITIES, type Setup } from "@/lib/types";
@@ -15,7 +16,10 @@ export default function SetupPage() {
   const saved = usePrefs((s) => s.setup);
   const saveSetup = usePrefs((s) => s.saveSetup);
   const [form, setForm] = useState<Setup>(saved);
-  useEffect(() => setForm(saved), [saved]);
+  // Recarga el formulario cuando cambia el setup guardado (p. ej. al traerlo de la
+  // nube), pero no por elegir proveedor de IA: eso borraría cambios sin guardar.
+  const savedKey = JSON.stringify({ ...saved, aiProvider: undefined });
+  useEffect(() => setForm((f) => ({ ...f, ...(JSON.parse(savedKey) as Omit<Setup, "aiProvider">) })), [savedKey]);
 
   const up = <K extends keyof Setup>(k: K, v: Setup[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -94,7 +98,8 @@ export default function SetupPage() {
         <button
           type="button"
           onClick={() => {
-            saveSetup(form);
+            // El proveedor se guarda al elegirlo; aquí no se pisa con un valor viejo del formulario.
+            saveSetup({ ...form, aiProvider: usePrefs.getState().setup.aiProvider });
             toast.success(t.setup.saved);
           }}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground transition-[filter,transform] hover:brightness-105 active:scale-[0.99]"
@@ -103,6 +108,8 @@ export default function SetupPage() {
           {t.setup.save}
         </button>
       </section>
+
+      <AiProviderPicker />
 
       <section className="cc-card mt-4 p-5">
         <h2 className="cc-label mb-4">{t.setup.how}</h2>

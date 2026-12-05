@@ -1,5 +1,6 @@
 "use client";
 
+import { aiHeaders } from "@/lib/ai-client";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -39,7 +40,7 @@ function DebriefInner() {
     void (async () => {
       const res = await fetch("/api/debrief", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: aiHeaders(),
         body: JSON.stringify({
           setup: s.setup,
           questions: qs.map((q) => ({

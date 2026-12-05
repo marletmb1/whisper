@@ -1,6 +1,6 @@
 const en = {
   tagline: "Live interview whisperer",
-  ai: { label: "AI", main: "Main model", fast: "Fast model", off: "AI not configured", answeredBy: "Answered by" },
+  ai: { label: "AI", main: "Main model", fast: "Fast model", off: "AI not configured", answeredBy: "Answered by", provider: "AI provider", default: "default", signInToChoose: "Sign in to choose the AI provider.", only: "Only one provider is configured.", changed: "AI provider:" },
   common: {
     delete: "Delete",
     confirmDelete: "Delete?",
@@ -143,7 +143,7 @@ export type Dict = typeof en;
 
 const es: Dict = {
   tagline: "Susurrador de entrevistas en vivo",
-  ai: { label: "IA", main: "Modelo principal", fast: "Modelo rápido", off: "IA sin configurar", answeredBy: "Respondió" },
+  ai: { label: "IA", main: "Modelo principal", fast: "Modelo rápido", off: "IA sin configurar", answeredBy: "Respondió", provider: "Proveedor de IA", default: "por defecto", signInToChoose: "Inicia sesión para elegir el proveedor de IA.", only: "Solo hay un proveedor configurado.", changed: "Proveedor de IA:" },
   common: {
     delete: "Borrar",
     confirmDelete: "¿Borrar?",

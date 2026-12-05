@@ -24,7 +24,7 @@ pnpm dev                     # http://localhost:3000
 
 ### Proveedor de IA
 
-Toda la IA se configura con variables de entorno: un proveedor y dos modelos (el principal para sugerir, Pánico, evaluar y debrief; el rápido para clasificar turnos y seguir el Pánico).
+Toda la IA se configura con variables de entorno: uno o varios proveedores, cada uno con dos modelos (el principal para sugerir, Pánico, evaluar y debrief; el rápido para clasificar turnos y seguir el Pánico).
 
 | Variable | Valor |
 |---|---|
@@ -59,6 +59,27 @@ AI_PROVIDER=openai-compatible
 AI_BASE_URL=https://openrouter.ai/api/v1
 AI_MODEL=<modelo>
 AI_API_KEY=...
+```
+
+#### Varios proveedores a la vez
+
+Cada proveedor puede tener su propia clave y, opcionalmente, sus modelos y URL. Los usuarios con sesión iniciada eligen cuál usar en **Setup** o tocando el chip de IA (barra lateral en desktop, vista Live en móvil). Sin sesión se usa siempre el proveedor por defecto.
+
+| Proveedor | Clave | Opcionales |
+|---|---|---|
+| Claude | `ANTHROPIC_API_KEY` | `ANTHROPIC_MODEL`, `ANTHROPIC_MODEL_FAST` |
+| OpenAI | `OPENAI_API_KEY` | `OPENAI_MODEL` (obligatorio), `OPENAI_MODEL_FAST`, `OPENAI_BASE_URL` |
+| DeepSeek | `DEEPSEEK_API_KEY` | `DEEPSEEK_MODEL`, `DEEPSEEK_MODEL_FAST`, `DEEPSEEK_BASE_URL` |
+| Compatible | `OPENAI_COMPATIBLE_API_KEY` | `OPENAI_COMPATIBLE_BASE_URL` y `OPENAI_COMPATIBLE_MODEL` (obligatorios), `OPENAI_COMPATIBLE_MODEL_FAST` |
+
+`AI_PROVIDER` decide el proveedor por defecto (sin él, el primero con clave: Claude, OpenAI, DeepSeek, compatible). Las variables `AI_*` de la forma corta solo se aplican a ese proveedor.
+
+```bash
+AI_PROVIDER=deepseek
+DEEPSEEK_API_KEY=sk-...
+OPENAI_API_KEY=sk-...
+OPENAI_MODEL=<modelo>
+ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 Sin ninguna variable `AI_*`, la app usa Claude con `ANTHROPIC_API_KEY` o con las credenciales que inyecta el AI Gateway de Netlify. `/api/health` muestra el proveedor y los modelos activos, o qué falta. Los prompts están afinados para Claude: con otros proveedores conviene probar la calidad de las respuestas.

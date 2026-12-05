@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiErrorResponse, aiModelHeaders, llm } from "@/lib/server/llm";
+import { aiErrorResponse, llmFor } from "@/lib/server/llm";
 import { badRequest, formatTranscript, parseBody, recentTranscript, SetupSchema } from "@/lib/server/body";
 import { COACH_BASE, contextBlock, PANIC_INSTRUCTIONS } from "@/lib/prompts";
 
@@ -22,7 +22,8 @@ export async function POST(req: Request) {
   if (!parsed.success) return badRequest(parsed.error);
   const { setup, question, transcript, saidSoFar } = parsed.data;
   try {
-    const result = await llm().json({
+    const ai = await llmFor(req);
+    const result = await ai.json({
       tier: "smart",
       name: "panic_guide",
       effort: "low",
@@ -40,7 +41,7 @@ What the student already said for this question (continue from there, do not rep
       schema: Result,
       maxTokens: 3000,
     });
-    return Response.json(result, { headers: aiModelHeaders("smart") });
+    return Response.json(result, { headers: ai.headers("smart") });
   } catch (error) {
     return aiErrorResponse(error);
   }

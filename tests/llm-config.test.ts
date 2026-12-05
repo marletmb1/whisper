@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLLMConfig } from "@/lib/server/llm/config";
+import { readLLMConfig, readLLMSetup, readProviderConfig } from "@/lib/server/llm/config";
 
 const ok = (env: Record<string, string>) => {
   const r = readLLMConfig(env);
@@ -65,3 +65,45 @@ describe("readLLMConfig", () => {
     expect(ok({ AI_PROVIDER: " DeepSeek ", AI_API_KEY: " k " }).apiKey).toBe("k");
   });
 });
+
+describe("varios proveedores a la vez", () => {
+  const env = {
+    AI_PROVIDER: "deepseek",
+    DEEPSEEK_API_KEY: "d",
+    OPENAI_API_KEY: "o",
+    OPENAI_MODEL: "gpt-x",
+    ANTHROPIC_API_KEY: "a",
+  };
+
+  it("lista los proveedores con clave y respeta AI_PROVIDER como defecto", () => {
+    const s = readLLMSetup(env);
+    expect(s.defaultProvider).toBe("deepseek");
+    expect(s.available.map((c) => c.provider)).toEqual(["anthropic", "openai", "deepseek"]);
+  });
+
+  it("cada proveedor usa sus propias variables", () => {
+    expect(readProviderConfig(env, "openai")).toMatchObject({ ok: true, config: { model: "gpt-x", fastModel: "gpt-x", apiKey: "o" } });
+    expect(readProviderConfig(env, "deepseek")).toMatchObject({ ok: true, config: { model: "deepseek-v4-pro", apiKey: "d" } });
+    expect(readProviderConfig(env, "openai-compatible")).toMatchObject({ ok: false });
+  });
+
+  it("las AI_* solo aplican al proveedor de AI_PROVIDER", () => {
+    const e = { AI_PROVIDER: "deepseek", AI_API_KEY: "d", AI_MODEL: "deepseek-flash", OPENAI_API_KEY: "o" };
+    expect(readProviderConfig(e, "deepseek")).toMatchObject({ ok: true, config: { model: "deepseek-flash", apiKey: "d" } });
+    // OpenAI no hereda AI_MODEL: le falta OPENAI_MODEL.
+    expect(readProviderConfig(e, "openai")).toMatchObject({ ok: false, error: expect.stringMatching(/OPENAI_MODEL/) });
+  });
+
+  it("sin AI_PROVIDER el defecto es el primero con clave", () => {
+    expect(readLLMSetup({ DEEPSEEK_API_KEY: "d" }).defaultProvider).toBe("deepseek");
+    expect(readLLMConfig({ DEEPSEEK_API_KEY: "d" })).toMatchObject({ ok: true, config: { provider: "deepseek" } });
+  });
+
+  it("si el proveedor por defecto está incompleto informa el error pero lista los demás", () => {
+    const s = readLLMSetup({ AI_PROVIDER: "openai", DEEPSEEK_API_KEY: "d" });
+    expect(s.defaultProvider).toBeNull();
+    expect(s.error).toMatch(/OPENAI_API_KEY|AI_API_KEY/);
+    expect(s.available.map((c) => c.provider)).toEqual(["deepseek"]);
+  });
+});
+

@@ -2,36 +2,74 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { anthropicAdapter } from "./anthropic";
-import { readLLMConfig } from "./config";
+import { currentUser } from "@/lib/server/auth";
+import { readLLMConfig, readLLMSetup, type LLMConfig } from "./config";
 import { openaiAdapter } from "./openai";
-import { LLMConfigError, RefusalError, type LLMAdapter } from "./types";
+import { LLMConfigError, RefusalError, type LLMAdapter, type Tier } from "./types";
 
 export { RefusalError, LLMConfigError } from "./types";
 
-let cached: LLMAdapter | null = null;
+/** Adaptador listo para usar, con la configuración que lo generó. */
+export type AI = LLMAdapter & {
+  config: LLMConfig;
+  /** Cabeceras X-AI-Provider / X-AI-Model del modelo usado en ese nivel. */
+  headers(tier: Tier): Record<string, string>;
+};
 
-/** Adaptador del proveedor configurado en las variables AI_*. */
-export function llm(): LLMAdapter {
-  if (cached) return cached;
+/** Cabecera con la que el cliente pide un proveedor concreto. */
+export const AI_CHOICE_HEADER = "X-AI-Choice";
+
+const cache = new Map<string, AI>();
+
+function build(config: LLMConfig): AI {
+  const key = JSON.stringify(config);
+  let ai = cache.get(key);
+  if (!ai) {
+    const adapter = config.provider === "anthropic" ? anthropicAdapter(config) : openaiAdapter(config);
+    ai = {
+      ...adapter,
+      config,
+      headers: (tier) => ({ "X-AI-Provider": config.provider, "X-AI-Model": tier === "smart" ? config.model : config.fastModel }),
+    };
+    cache.set(key, ai);
+  }
+  return ai;
+}
+
+/** Proveedor por defecto (variables AI_* / AI_PROVIDER). */
+export function llm(): AI {
   const res = readLLMConfig(process.env);
   if (!res.ok) throw new LLMConfigError(res.error);
-  cached = res.config.provider === "anthropic" ? anthropicAdapter(res.config) : openaiAdapter(res.config);
-  return cached;
+  return build(res.config);
 }
 
-/** Proveedor y modelos activos (sin claves), para /api/health. */
+/**
+ * Proveedor para esta petición: el que pide la cabecera X-AI-Choice si está
+ * configurado y hay sesión iniciada (lo pagan las claves del proyecto); si no,
+ * el de por defecto.
+ */
+export async function llmFor(req: Request): Promise<AI> {
+  const choice = req.headers.get(AI_CHOICE_HEADER)?.trim().toLowerCase();
+  const setup = readLLMSetup(process.env);
+  if (choice && choice !== setup.defaultProvider) {
+    const cfg = setup.available.find((c) => c.provider === choice);
+    if (cfg && (await currentUser().catch(() => null))) return build(cfg);
+  }
+  return llm();
+}
+
+/** Proveedores y modelos (sin claves), para /api/health. */
 export function aiStatus() {
-  const res = readLLMConfig(process.env);
-  if (!res.ok) return { configured: false as const, error: res.error };
-  const { provider, model, fastModel, baseURL } = res.config;
-  return { configured: true as const, provider, model, fastModel, gateway: baseURL ? new URL(baseURL).host : null };
-}
-
-/** Cabeceras que indican al cliente qué proveedor y modelo respondieron. */
-export function aiModelHeaders(tier: "smart" | "fast"): Record<string, string> {
-  const res = readLLMConfig(process.env);
-  if (!res.ok) return {};
-  return { "X-AI-Provider": res.config.provider, "X-AI-Model": tier === "smart" ? res.config.model : res.config.fastModel };
+  const setup = readLLMSetup(process.env);
+  const available = setup.available.map(({ provider, model, fastModel, baseURL }) => ({
+    provider,
+    model,
+    fastModel,
+    gateway: baseURL ? new URL(baseURL).host : null,
+  }));
+  const current = available.find((a) => a.provider === setup.defaultProvider);
+  if (!current) return { configured: false as const, error: setup.error ?? "IA sin configurar.", available };
+  return { configured: true as const, ...current, available };
 }
 
 /** Respuesta HTTP para cualquier error de IA, sea del SDK de Anthropic o del de OpenAI. */

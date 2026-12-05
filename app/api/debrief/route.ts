@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiErrorResponse, llm } from "@/lib/server/llm";
+import { aiErrorResponse, llmFor } from "@/lib/server/llm";
 import { badRequest, parseBody, SetupSchema } from "@/lib/server/body";
 import { COACH_BASE, contextBlock, DEBRIEF_INSTRUCTIONS } from "@/lib/prompts";
 
@@ -34,7 +34,8 @@ export async function POST(req: Request) {
   if (!parsed.success) return badRequest(parsed.error);
   const { setup, questions } = parsed.data;
   try {
-    const result = await llm().json({
+    const ai = await llmFor(req);
+    const result = await ai.json({
       tier: "smart",
       name: "debrief",
       system: `${COACH_BASE}\n\n${contextBlock(setup)}`,

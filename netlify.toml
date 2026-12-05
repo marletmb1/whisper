@@ -1,8 +1,8 @@
 # El escáner de secretos de Netlify compara el valor de TODAS las variables de
 # entorno con el código y el build. Estas no son secretas (host/puerto SMTP
-# públicos, la URL pública del sitio, y el proveedor, modelos y URL de IA) y aparecen legítimamente en el código
+# públicos, la URL pública del sitio, y proveedor, modelos y URLs de IA) y aparecen legítimamente en el código
 # (p. ej. nodemailer incluye smtp.gmail.com), así que se excluyen del escaneo.
 # Las claves reales (DATABASE_URL, BETTER_AUTH_SECRET, *_API_KEY,
 # EMAIL_APP_PASSWORD, AI_API_KEY) se siguen escaneando.
 [build.environment]
-  SECRETS_SCAN_OMIT_KEYS = "EMAIL_HOST,EMAIL_PORT,BETTER_AUTH_URL,AI_PROVIDER,AI_MODEL,AI_MODEL_FAST,AI_BASE_URL"
+  SECRETS_SCAN_OMIT_KEYS = "EMAIL_HOST,EMAIL_PORT,BETTER_AUTH_URL,AI_PROVIDER,AI_MODEL,AI_MODEL_FAST,AI_BASE_URL,ANTHROPIC_MODEL,ANTHROPIC_MODEL_FAST,OPENAI_MODEL,OPENAI_MODEL_FAST,OPENAI_BASE_URL,DEEPSEEK_MODEL,DEEPSEEK_MODEL_FAST,DEEPSEEK_BASE_URL,OPENAI_COMPATIBLE_MODEL,OPENAI_COMPATIBLE_MODEL_FAST,OPENAI_COMPATIBLE_BASE_URL"

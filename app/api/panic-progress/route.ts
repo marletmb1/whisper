@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiErrorResponse, llm } from "@/lib/server/llm";
+import { aiErrorResponse, llmFor } from "@/lib/server/llm";
 import { badRequest, parseBody } from "@/lib/server/body";
 import { PROGRESS_INSTRUCTIONS } from "@/lib/prompts";
 
@@ -21,7 +21,8 @@ export async function POST(req: Request) {
   if (!parsed.success) return badRequest(parsed.error);
   const { steps, spoken } = parsed.data;
   try {
-    const result = await llm().json({
+    const ai = await llmFor(req);
+    const result = await ai.json({
       tier: "fast",
       name: "panic_progress",
       effort: "low",
