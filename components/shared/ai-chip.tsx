@@ -29,6 +29,7 @@ export function useHealth() {
 
 const PROVIDER_NAME: Record<string, string> = {
   anthropic: "Claude",
+  "anthropic-netlify": "Claude",
   openai: "OpenAI",
   deepseek: "DeepSeek",
   "openai-compatible": "Compatible",
@@ -82,6 +83,7 @@ function ProviderList({ onPick }: { onPick?: () => void }) {
   const t = useT();
   const { available, def, active } = useAiChoice();
   const choose = useChooseProvider();
+  const bothClaude = available.some((a) => a.provider === "anthropic") && available.some((a) => a.provider === "anthropic-netlify");
   return (
     <ul role="listbox" aria-label={t.ai.provider} className="space-y-1">
       {available.map((o) => {
@@ -105,6 +107,7 @@ function ProviderList({ onPick }: { onPick?: () => void }) {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-sm text-foreground">
                   {optionName(o)}
+                  {bothClaude && o.provider === "anthropic" && <span className="text-[10px] text-muted-foreground">· {t.ai.ownKey}</span>}
                   {isDefault && <span className="text-[10px] text-muted-foreground">· {t.ai.default}</span>}
                   {o.netlify && <NetlifyBadge className="ml-auto" />}
                 </span>

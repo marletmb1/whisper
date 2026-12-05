@@ -25,7 +25,7 @@ function build(config: LLMConfig): AI {
   const key = JSON.stringify(config);
   let ai = cache.get(key);
   if (!ai) {
-    const adapter = config.provider === "anthropic" ? anthropicAdapter(config) : openaiAdapter(config);
+    const adapter = config.provider === "anthropic" || config.provider === "anthropic-netlify" ? anthropicAdapter(config) : openaiAdapter(config);
     ai = {
       ...adapter,
       config,

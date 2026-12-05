@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
-import type { LLMConfig } from "./config";
+import { ANTHROPIC_API_URL, type LLMConfig } from "./config";
 import { RefusalError, type Effort, type JsonRequest, type LLMAdapter, type TextRequest } from "./types";
 
 /**
@@ -25,10 +25,12 @@ export function anthropicAdapter(cfg: LLMConfig): LLMAdapter {
     ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}),
   });
   const modelFor = (tier: "smart" | "fast") => (tier === "smart" ? cfg.model : cfg.fastModel);
+  // Directo a Anthropic o por el gateway de Netlify (baseURL del entorno); no con otros gateways.
+  const direct = !cfg.baseURL || cfg.baseURL === ANTHROPIC_API_URL;
 
   const extras = (model: string, effort: Effort | undefined) => ({
     ...(effort && supportsEffort(model) ? { output_config: { effort } } : {}),
-    ...(!cfg.baseURL && FALLBACK_MODELS.has(model) ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
+    ...(direct && FALLBACK_MODELS.has(model) ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
   });
 
   return {

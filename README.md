@@ -28,7 +28,7 @@ Toda la IA se configura con variables de entorno: uno o varios proveedores, cada
 
 | Variable | Valor |
 |---|---|
-| `AI_PROVIDER` | `anthropic` (por defecto), `openai`, `deepseek` o `openai-compatible` |
+| `AI_PROVIDER` | `anthropic` (por defecto), `anthropic-netlify`, `openai`, `deepseek` o `openai-compatible` |
 | `AI_MODEL` | modelo principal |
 | `AI_MODEL_FAST` | modelo rápido (opcional; por defecto, `AI_MODEL`) |
 | `AI_API_KEY` | clave del proveedor |
@@ -71,6 +71,8 @@ Cada proveedor puede tener su propia clave y, opcionalmente, sus modelos y URL. 
 | OpenAI | `OPENAI_API_KEY` | `OPENAI_MODEL` (obligatorio), `OPENAI_MODEL_FAST`, `OPENAI_BASE_URL` |
 | DeepSeek | `DEEPSEEK_API_KEY` | `DEEPSEEK_MODEL`, `DEEPSEEK_MODEL_FAST`, `DEEPSEEK_BASE_URL` |
 | Compatible | `OPENAI_COMPATIBLE_API_KEY` | `OPENAI_COMPATIBLE_BASE_URL` y `OPENAI_COMPATIBLE_MODEL` (obligatorios), `OPENAI_COMPATIBLE_MODEL_FAST` |
+
+**Claude con tu clave y con los créditos de Netlify a la vez.** Netlify solo inyecta su AI Gateway (`ANTHROPIC_API_KEY` + `ANTHROPIC_BASE_URL`) si tú no definiste `ANTHROPIC_API_KEY`. Para tener ambas opciones, guarda tu clave como `CLAUDE_API_KEY` y no definas `ANTHROPIC_API_KEY`: el selector mostrará "Claude · tu clave" (directo a Anthropic) y "Claude" con la marca NETLIFY (créditos de Netlify). Para forzar uno como defecto: `AI_PROVIDER=anthropic` o `AI_PROVIDER=anthropic-netlify`.
 
 `AI_PROVIDER` decide el proveedor por defecto (sin él, el primero con clave: Claude, OpenAI, DeepSeek, compatible). Las variables `AI_*` de la forma corta solo se aplican a ese proveedor.
 

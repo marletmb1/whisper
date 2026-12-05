@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLLMConfig, readLLMSetup, readProviderConfig, viaNetlifyGateway } from "@/lib/server/llm/config";
+import { anthropicFromNetlify, readLLMConfig, readLLMSetup, readProviderConfig, viaNetlifyGateway } from "@/lib/server/llm/config";
 
 const ok = (env: Record<string, string>) => {
   const r = readLLMConfig(env);
@@ -109,12 +109,32 @@ describe("varios proveedores a la vez", () => {
 
 
 describe("AI Gateway de Netlify", () => {
-  it("detecta la URL que inyecta Netlify", () => {
-    expect(viaNetlifyGateway({ ANTHROPIC_BASE_URL: "https://mi-sitio.netlify.app/.netlify/ai" }, "anthropic")).toBe(true);
-    expect(viaNetlifyGateway({ ANTHROPIC_BASE_URL: "https://x.example", NETLIFY_AI_GATEWAY_BASE_URL: "https://x.example" }, "anthropic")).toBe(true);
+  const injected = { ANTHROPIC_API_KEY: "nf-key", ANTHROPIC_BASE_URL: "https://mi-sitio.netlify.app/.netlify/ai" };
+
+  it("solo gateway: Claude por Netlify, sin clave propia", () => {
+    const s = readLLMSetup(injected);
+    expect(s.available.map((c) => c.provider)).toEqual(["anthropic-netlify"]);
+    expect(s.defaultProvider).toBe("anthropic-netlify");
+    // El SDK toma la clave y la URL del entorno.
+    expect(s.available[0]?.apiKey).toBeUndefined();
+    expect(s.available[0]?.baseURL).toBeUndefined();
   });
-  it("con clave propia (sin BASE_URL) o con otro gateway, no", () => {
-    expect(viaNetlifyGateway({ ANTHROPIC_API_KEY: "sk-ant" }, "anthropic")).toBe(false);
+
+  it("CLAUDE_API_KEY + gateway: las dos opciones, y tu clave va directo a Anthropic", () => {
+    const s = readLLMSetup({ ...injected, CLAUDE_API_KEY: "mine" });
+    expect(s.available.map((c) => c.provider)).toEqual(["anthropic", "anthropic-netlify"]);
+    expect(s.available[0]).toMatchObject({ apiKey: "mine", baseURL: "https://api.anthropic.com" });
+  });
+
+  it("también lo reconoce por NETLIFY_AI_GATEWAY_KEY o NETLIFY_AI_GATEWAY_URL", () => {
+    expect(anthropicFromNetlify({ ANTHROPIC_API_KEY: "k", ANTHROPIC_BASE_URL: "https://gw.example/anthropic", NETLIFY_AI_GATEWAY_KEY: "k" })).toBe(true);
+    expect(anthropicFromNetlify({ ANTHROPIC_API_KEY: "x", ANTHROPIC_BASE_URL: "https://gw.example/anthropic", NETLIFY_AI_GATEWAY_URL: "https://gw.example" })).toBe(true);
+  });
+
+  it("con ANTHROPIC_API_KEY propia (Netlify no inyecta) no hay opción de Netlify", () => {
+    expect(anthropicFromNetlify({ ANTHROPIC_API_KEY: "sk-ant" })).toBe(false);
+    expect(readLLMSetup({ ANTHROPIC_API_KEY: "sk-ant" }).available.map((c) => c.provider)).toEqual(["anthropic"]);
     expect(viaNetlifyGateway({ DEEPSEEK_BASE_URL: "https://api.deepseek.com" }, "deepseek")).toBe(false);
+    expect(viaNetlifyGateway({ OPENAI_BASE_URL: "https://x.netlify.app/.netlify/ai" }, "openai")).toBe(true);
   });
 });
